@@ -1,0 +1,190 @@
+package com.chessvision.ai;
+
+import android.content.Context;
+import android.app.AlertDialog;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Color;
+import android.view.MotionEvent;
+import android.view.View;
+
+import com.github.bhlangonijr.chesslib.Board;
+import com.github.bhlangonijr.chesslib.Piece;
+import com.github.bhlangonijr.chesslib.Square;
+import com.github.bhlangonijr.chesslib.move.Move;
+
+import java.util.List;
+
+public class ChessBoard extends View {
+
+    private Board board;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Square selected;
+    private List<Move> legalMoves;
+
+    public ChessBoard(Context context) {
+        super(context);
+        board = new Board();
+        legalMoves = board.legalMoves();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+
+        float size = Math.min(getWidth(), getHeight());
+        float cell = size / 8f;
+        float left = (getWidth() - size) / 2f;
+        float top = (getHeight() - size) / 2f;
+
+        for (int row = 0; row < 8; row++) {
+            for (int col = 0; col < 8; col++) {
+                float x = left + col * cell;
+                float y = top + row * cell;
+
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor((row + col) % 2 == 0
+                        ? Color.rgb(240, 217, 181)
+                        : Color.rgb(181, 136, 99));
+                canvas.drawRect(x, y, x + cell, y + cell, paint);
+
+                Square square = getSquare(row, col);
+
+                if (square == selected) {
+                    paint.setColor(Color.argb(110, 255, 230, 0));
+                    canvas.drawRect(x, y, x + cell, y + cell, paint);
+                }
+
+                if (selected != null && isLegalDestination(square)) {
+                    paint.setColor(Color.argb(120, 0, 100, 0));
+                    canvas.drawCircle(
+                            x + cell / 2,
+                            y + cell / 2,
+                            cell * 0.13f,
+                            paint
+                    );
+                }
+
+                Piece piece = board.getPiece(square);
+
+                if (piece != Piece.NONE) {
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    paint.setTextSize(cell * 0.72f);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(piece.toString().startsWith("WHITE")
+                            ? Color.WHITE : Color.rgb(25, 25, 25));
+
+                    canvas.drawText(
+                            getSymbol(piece),
+                            x + cell / 2,
+                            y + cell * 0.76f,
+                            paint
+                    );
+                }
+            }
+        }
+    }
+
+    private Square getSquare(int row, int col) {
+        String files = "ABCDEFGH";
+        return Square.valueOf(
+                files.charAt(col) + String.valueOf(8 - row)
+        );
+    }
+
+    private String getSymbol(Piece piece) {
+        switch (piece.toString()) {
+            case "WHITE_KING": return "♔";
+            case "WHITE_QUEEN": return "♕";
+            case "WHITE_ROOK": return "♖";
+            case "WHITE_BISHOP": return "♗";
+            case "WHITE_KNIGHT": return "♘";
+            case "WHITE_PAWN": return "♙";
+            case "BLACK_KING": return "♚";
+            case "BLACK_QUEEN": return "♛";
+            case "BLACK_ROOK": return "♜";
+            case "BLACK_BISHOP": return "♝";
+            case "BLACK_KNIGHT": return "♞";
+            case "BLACK_PAWN": return "♟";
+            default: return "";
+        }
+    }
+
+    private boolean isLegalDestination(Square square) {
+        for (Move move : legalMoves) {
+            if (move.getFrom() == selected &&
+                    move.getTo() == square) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (event.getAction() != MotionEvent.ACTION_UP) {
+            return true;
+        }
+
+        float size = Math.min(getWidth(), getHeight());
+        float cell = size / 8f;
+        float left = (getWidth() - size) / 2f;
+        float top = (getHeight() - size) / 2f;
+
+        int col = (int) ((event.getX() - left) / cell);
+        int row = (int) ((event.getY() - top) / cell);
+
+        if (row < 0 || row > 7 || col < 0 || col > 7) {
+            return true;
+        }
+
+        Square square = getSquare(row, col);
+        Piece piece = board.getPiece(square);
+
+        if (selected == null) {
+            if (piece != Piece.NONE) {
+                selected = square;
+            }
+        } else {
+            Move chosen = null;
+
+            for (Move move : legalMoves) {
+                if (move.getFrom() == selected &&
+                        move.getTo() == square) {
+                    chosen = move;
+                    break;
+                }
+            }
+
+            if (chosen != null) {
+                board.doMove(chosen);
+                selected = null;
+                legalMoves = board.legalMoves();
+            } else if (piece != Piece.NONE) {
+                selected = square;
+            } else {
+                selected = null;
+            }
+        }
+
+        invalidate();
+        return true;
+    }
+
+    public void resetGame() {
+        board = new Board();
+        selected = null;
+        legalMoves = board.legalMoves();
+        invalidate();
+    }
+
+    public void showAnalysis() {
+        String analysis = ChessAnalyzer.analyze(board);
+
+        new AlertDialog.Builder(getContext())
+                .setTitle("Position Analysis")
+                .setMessage(analysis)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+}
